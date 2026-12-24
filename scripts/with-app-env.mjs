@@ -60,6 +60,35 @@ export function readAppEnv(root) {
   }
 }
 
+
+/** Parse standard .env / .env.local lines into a key/value map. */
+export function parseDotEnv(text) {
+  const env = {};
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (key) env[key] = val;
+  }
+  return env;
+}
+
+export function readDotEnv(root) {
+  let merged = {};
+  for (const name of [".env", ".env.local"]) {
+    try {
+      merged = { ...merged, ...parseDotEnv(readFileSync(join(root, name), "utf8")) };
+    } catch {}
+  }
+  return merged;
+}
+
 /** File values under the process environment: an explicit override wins. */
 export function mergeAppEnv(appEnv, processEnv) {
   return { ...appEnv, ...processEnv };
@@ -110,7 +139,7 @@ function main(argv) {
     console.error("usage: node scripts/with-app-env.mjs <command> [args…]");
     process.exit(2);
   }
-  const env = mergeAppEnv(readAppEnv(projectRoot()), process.env);
+  const env = mergeAppEnv({ ...readAppEnv(projectRoot()), ...readDotEnv(projectRoot()) }, process.env);
   const child = spawn(command, args, { stdio: "inherit", env });
   // The dev server is long-running and is stopped by signalling this wrapper.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
