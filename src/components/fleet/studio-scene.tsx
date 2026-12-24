@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { Mic, Send, Volume2, X } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { AGENTS, ROOMS, roomMeta, type Agent, type RoomId } from "@/lib/fleet/model";
 import { bindStudioReset, bindStudioZoom } from "@/lib/fleet/zoom";
 import type { StudioProps } from "@/components/fleet/studio";
-import { useReplies } from "@/lib/fleet/replies";
+import { markAgentRead, refreshReplies, requestReplyRefresh, useReplies } from "@/lib/fleet/replies";
+import { previewPathPrefix } from "@/lib/preview-path-prefix";
+import { useDesk } from "@/lib/fleet/store";
 import type { HqOrder } from "@/lib/fleet/store";
 
 const ROOM_HEX: Record<RoomId, string> = Object.fromEntries(
@@ -1234,14 +1237,290 @@ function CameraRig({ onlyRoom }: { onlyRoom?: RoomId }) {
 }
 
 
+
+type SpeechRec = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  start: () => void;
+  stop: () => void;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+};
+
+function recognitionCtor(): (new () => SpeechRec) | null {
+  if (typeof window === "undefined") return null;
+  const w = window as typeof window & {
+    SpeechRecognition?: new () => SpeechRec;
+    webkitSpeechRecognition?: new () => SpeechRec;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+function speakReply(text: string) {
+  if (typeof window === "undefined" || !window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "es-ES";
+  const voices = window.speechSynthesis.getVoices();
+  const spanish = voices.filter((voice) => voice.lang.toLowerCase().startsWith("es"));
+  const female = spanish.find((voice) => /female|mujer|paulina|monica|mónica|helena|sabina|laura/i.test(voice.name));
+  utterance.voice = female ?? spanish[0] ?? null;
+  window.speechSynthesis.speak(utterance);
+}
+
+function stopSceneGesture(event: { stopPropagation: () => void }) {
+  event.stopPropagation();
+}
+
+function InlineAgentChat({
+  agentsRef,
+  agentId,
+  onClose,
+}: {
+  agentsRef: MutableRefObject<SimAgent[]>;
+  agentId: string;
+  onClose: () => void;
+}) {
+  const anchor = useRef<THREE.Group | null>(null);
+  const agent = AGENTS.find((item) => item.id === agentId);
+  const replies = useReplies((state) => state.replies);
+  const sent = useReplies((state) => state.sent);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [notice, setNotice] = useState("");
+  const recRef = useRef<SpeechRec | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useFrame(() => {
+    const sim = agentsRef.current.find((item) => item.id === agentId);
+    if (sim) anchor.current?.position.set(sim.x, 1.86 * sim.scale, sim.z);
+  });
+
+  const thread = useMemo(() => {
+    if (!agent) return [];
+    const outgoing = sent
+      .filter((item) => item.agentId === agent.id && item.targetType === "agent")
+      .map((item) => ({ id: item.id, kind: "sent" as const, name: "Tú", text: item.message, at: item.at }));
+    const incoming = replies
+      .filter((item) => item.agentId === agent.id)
+      .map((item) => ({ id: item.id, kind: "reply" as const, name: item.agentName, text: item.message, at: item.at }));
+    return [...outgoing, ...incoming].sort((a, b) => a.at.localeCompare(b.at));
+  }, [sent, replies, agent]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [thread.length, agentId]);
+
+  useEffect(() => {
+    setDraft("");
+    setNotice("");
+  }, [agentId]);
+
+  async function send() {
+    if (!agent) return;
+    const text = draft.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const prefix = previewPathPrefix(window.location.hostname, window.location.pathname) ?? "";
+      const res = await fetch(`${prefix}/api/message-hq`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          targetType: "agent",
+          targetId: agent.id,
+          room: agent.room,
+          message: text,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string; agentId?: string };
+      if (!res.ok || !data.ok) {
+        setNotice(data.error || "No se pudo enviar.");
+        return;
+      }
+      setDraft("");
+      useDesk.getState().setHqOrder({
+        id: Date.now(),
+        room: agent.room,
+        line: text,
+        agentId: data.agentId || agent.id,
+        targetType: "agent",
+      });
+      requestReplyRefresh();
+      await refreshReplies();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "No se pudo enviar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleMic() {
+    const Ctor = recognitionCtor();
+    if (!Ctor) {
+      setNotice("Este navegador no admite dictado por voz.");
+      return;
+    }
+    if (listening) {
+      recRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = "es-ES";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.onresult = (event) => {
+      const parts: string[] = [];
+      for (let i = 0; i < event.results.length; i++) {
+        const piece = event.results[i]?.[0]?.transcript;
+        if (piece) parts.push(piece);
+      }
+      if (parts.length) setDraft(parts.join(" ").trim());
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recRef.current = rec;
+    try {
+      rec.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+      setNotice("No pude iniciar el micrófono.");
+    }
+  }
+
+  if (!agent) return null;
+
+  return (
+    <group ref={anchor}>
+      <Html center distanceFactor={9.2} zIndexRange={[30, 10]} style={{ pointerEvents: "none" }}>
+        <div
+          className="w-72 rounded-2xl border border-white/15 bg-[#141820]/94 text-left text-[#f6f1e8] shadow-2xl backdrop-blur-md sm:w-80"
+          style={{ pointerEvents: "auto" }}
+          onPointerDown={stopSceneGesture}
+          onClick={stopSceneGesture}
+          onWheel={stopSceneGesture}
+        >
+          <header className="flex items-start justify-between gap-2 border-b border-white/10 px-3 py-2">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-apricot">{agent.name}</p>
+              <p className="truncate text-[11px] text-[#f6f1e8]/65">{agent.role}</p>
+            </div>
+            <button
+              type="button"
+              aria-label="Cerrar chat"
+              onClick={(event) => {
+                event.stopPropagation();
+                onClose();
+              }}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 text-[#f6f1e8] hover:bg-white/20"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </header>
+          <div
+            className="flex max-h-44 flex-col gap-1.5 overflow-y-auto px-3 py-2"
+            onWheel={stopSceneGesture}
+            onPointerDown={stopSceneGesture}
+          >
+            {thread.length === 0 ? (
+              <p className="py-3 text-center text-[11px] text-[#f6f1e8]/55">Todavía no hay mensajes con {agent.name}.</p>
+            ) : null}
+            {thread.map((item) => (
+              <article
+                key={item.id}
+                className={`max-w-[90%] rounded-2xl px-2.5 py-1.5 text-xs leading-snug ${
+                  item.kind === "sent" ? "ml-auto bg-apricot text-[#141820]" : "mr-auto border border-white/10 bg-black/25 text-[#f6f1e8]"
+                }`}
+              >
+                <p className={`text-[10px] ${item.kind === "sent" ? "text-[#141820]/70" : "text-apricot"}`}>
+                  {item.kind === "sent" ? "Tú" : item.name}
+                </p>
+                <p className="mt-0.5">{item.text}</p>
+                {item.kind === "reply" ? (
+                  <button
+                    type="button"
+                    aria-label="Escuchar respuesta"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      speakReply(`${item.name}. ${item.text}`);
+                    }}
+                    className="mt-1 inline-flex h-6 items-center gap-1 rounded-full bg-white/10 px-2 text-[10px]"
+                  >
+                    <Volume2 className="h-3 w-3" />
+                    Escuchar
+                  </button>
+                ) : null}
+              </article>
+            ))}
+            <div ref={endRef} />
+          </div>
+          <form
+            className="flex items-center gap-1.5 border-t border-white/10 p-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              void send();
+            }}
+          >
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
+              onPointerDown={stopSceneGesture}
+              placeholder={`Escribe a ${agent.name}…`}
+              className="h-9 min-w-0 flex-1 rounded-full border border-white/10 bg-black/30 px-3 text-xs text-[#f6f1e8] outline-none placeholder:text-[#f6f1e8]/40"
+            />
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleMic();
+              }}
+              aria-label={listening ? "Detener dictado" : "Dictar por voz"}
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
+                listening ? "animate-pulse bg-apricot text-[#141820]" : "bg-white/10 text-[#f6f1e8]"
+              }`}
+            >
+              <Mic className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="submit"
+              disabled={busy || !draft.trim()}
+              aria-label="Enviar"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-apricot text-[#141820] disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+            </button>
+          </form>
+          {notice ? <p className="px-3 pb-2 text-[11px] text-apricot">{notice}</p> : null}
+        </div>
+      </Html>
+    </group>
+  );
+}
+
 function ReplyBubbles({
   agentsRef,
   unreadByAgent,
   onReplyOpen,
+  hiddenAgentId,
 }: {
   agentsRef: MutableRefObject<SimAgent[]>;
   unreadByAgent: Record<string, number>;
   onReplyOpen?: (agentId: string) => void;
+  hiddenAgentId?: string | null;
 }) {
   const replies = useReplies((state) => state.replies);
   const [cards, setCards] = useState<{ id: string; name: string; text: string; unread: number }[]>([]);
@@ -1281,7 +1560,7 @@ function ReplyBubbles({
             anchors.current[agent.id] = node;
           }}
         >
-          {cards.find((card) => card.id === agent.id) ? (
+          {agent.id !== hiddenAgentId && cards.find((card) => card.id === agent.id) ? (
             <Html center distanceFactor={9.2} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
               <button
                 type="button"
@@ -1315,11 +1594,15 @@ function Speech({
   selectedId,
   onOpenRoom,
   onWrite,
+  onOpenChat,
+  hiddenAgentId,
 }: {
   agentsRef: MutableRefObject<SimAgent[]>;
   selectedId: string | null;
   onOpenRoom?: (room: RoomId) => void;
   onWrite?: (target: { type: "agent" | "department"; id: string }) => void;
+  onOpenChat?: (agentId: string) => void;
+  hiddenAgentId?: string | null;
 }) {
   const [cards, setCards] = useState<{ id: string; name: string; room: RoomId; text: string }[]>([]);
   const anchors = useRef<(THREE.Group | null)[]>([null, null]);
@@ -1359,7 +1642,7 @@ function Speech({
             anchors.current[index] = node;
           }}
         >
-          {cards[index] ? (
+          {cards[index] && cards[index].id !== hiddenAgentId ? (
             <Html center distanceFactor={9.5} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
               <div
                 className="w-48 rounded-2xl border border-white/15 bg-[#141820]/90 p-3 text-left text-[#f6f1e8] shadow-xl backdrop-blur-md"
@@ -1372,7 +1655,11 @@ function Speech({
                   <button
                     type="button"
                     className="mt-2.5 h-8 rounded-full bg-apricot px-3 text-xs font-medium text-ink transition hover:brightness-105"
-                    onClick={() => onWrite({ type: "agent", id: cards[index].id })}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (onOpenChat) onOpenChat(cards[index].id);
+                      else onWrite?.({ type: "agent", id: cards[index].id });
+                    }}
                   >
                     Escribirle
                   </button>
@@ -1495,6 +1782,7 @@ function World({
   });
   const report = useRef(0);
   const [activeRoom, setActiveRoom] = useState<RoomId | null>(null);
+  const [chatAgentId, setChatAgentId] = useState<string | null>(null);
 
   useEffect(() => {
     agentsRef.current = agents;
@@ -1583,8 +1871,30 @@ function World({
         />
       ))}
       <Folder agentsRef={agentsRef} handoff={handoff} />
-      <Speech agentsRef={agentsRef} selectedId={selectedId} onOpenRoom={onOpenRoom} onWrite={onWrite} />
-      <ReplyBubbles agentsRef={agentsRef} unreadByAgent={unreadByAgent} onReplyOpen={onReplyOpen} />
+      <Speech
+        agentsRef={agentsRef}
+        selectedId={selectedId}
+        onOpenRoom={onOpenRoom}
+        onWrite={onWrite}
+        hiddenAgentId={chatAgentId}
+        onOpenChat={(agentId) => {
+          setChatAgentId(agentId);
+          onSelect(agentId);
+        }}
+      />
+      <ReplyBubbles
+        agentsRef={agentsRef}
+        unreadByAgent={unreadByAgent}
+        hiddenAgentId={chatAgentId}
+        onReplyOpen={(agentId) => {
+          setChatAgentId(agentId);
+          onSelect(agentId);
+          void markAgentRead(agentId);
+        }}
+      />
+      {chatAgentId ? (
+        <InlineAgentChat agentsRef={agentsRef} agentId={chatAgentId} onClose={() => setChatAgentId(null)} />
+      ) : null}
       <CameraRig onlyRoom={onlyRoom} />
 
       <mesh

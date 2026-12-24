@@ -33,14 +33,23 @@ export type ReplyState = {
 
 type DiskState = { replies: HqReply[]; sent: SentMessage[] };
 
-const FILE = join(process.cwd(), ".the-office-replies.json");
+const PRIMARY_FILE = join(process.cwd(), ".the-office-replies.json");
+const TMP_FILE = join("/tmp", ".the-office-replies.json");
+let activeFile = PRIMARY_FILE;
 const bag = globalThis as typeof globalThis & { __officeReplies?: DiskState; __officeRepliesLoaded?: boolean };
 
 function load(): DiskState {
   if (bag.__officeRepliesLoaded && bag.__officeReplies) return bag.__officeReplies;
   bag.__officeRepliesLoaded = true;
   try {
-    const raw = readFileSync(FILE, "utf8");
+    let raw = "";
+    try {
+      raw = readFileSync(PRIMARY_FILE, "utf8");
+      activeFile = PRIMARY_FILE;
+    } catch {
+      raw = readFileSync(TMP_FILE, "utf8");
+      activeFile = TMP_FILE;
+    }
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed)) {
       bag.__officeReplies = { replies: parsed.filter(isReply), sent: [] };
@@ -74,10 +83,15 @@ function isSent(value: unknown): value is SentMessage {
 function persist(state: DiskState) {
   bag.__officeReplies = state;
   try {
-    mkdirSync(dirname(FILE), { recursive: true });
-    writeFileSync(FILE, JSON.stringify(state, null, 2));
+    mkdirSync(dirname(activeFile), { recursive: true });
+    writeFileSync(activeFile, JSON.stringify(state, null, 2));
   } catch {
-    /* memory remains the source of truth if the disk is read-only */
+    try {
+      activeFile = TMP_FILE;
+      writeFileSync(TMP_FILE, JSON.stringify(state, null, 2));
+    } catch {
+      /* memory remains the source of truth if the disk is read-only */
+    }
   }
 }
 
