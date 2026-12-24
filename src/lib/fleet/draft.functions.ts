@@ -4,7 +4,7 @@ import { AGENTS, ROOM_IDS, leadOf, roomMeta, type Draft, type RoomId } from "@/l
 const KNOWN_ROOMS = new Set<string>(ROOM_IDS);
 
 function clean(value: unknown, max: number): string {
-  return typeof value === "string" ? value.replace(/s+/g, " ").trim().slice(0, max) : "";
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
 
 function parseDraft(raw: unknown): Draft | null {

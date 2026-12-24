@@ -15,7 +15,7 @@ const KNOWN_ROOMS = new Set<string>(ROOM_IDS);
 const globalBag = globalThis as typeof globalThis & { __theOfficeSync?: SyncSnapshot };
 
 function text(value: unknown, max: number): string {
-  return typeof value === "string" ? value.replace(/s+/g, " ").trim().slice(0, max) : "";
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
 
 function asVerdict(value: unknown): Verdict | undefined {
