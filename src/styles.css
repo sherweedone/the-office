@@ -57,3 +57,20 @@
 .studio-sky {
   background: radial-gradient(ellipse at 50% 0%, #242b38, #171b22 68%);
 }
+
+@keyframes office-nudge {
+  0% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 rgba(227, 106, 47, 0); }
+  28% { transform: translateY(-4px) scale(1.02); box-shadow: 0 0 0 4px rgba(227, 106, 47, 0.35); }
+  55% { transform: translateY(1px) scale(0.99); }
+  100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 rgba(227, 106, 47, 0); }
+}
+
+.office-nudge {
+  animation: office-nudge 700ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .office-nudge {
+    animation: none;
+  }
+}

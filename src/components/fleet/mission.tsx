@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, RotateCcw, Send, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight, RotateCcw, Send, Sparkles } from "lucide-react";
 import { draftFleet } from "@/lib/fleet/draft.functions";
 import {
   AGENTS,
@@ -13,6 +13,7 @@ import {
 import { useCampaign, useDesk } from "@/lib/fleet/store";
 import { Pebble } from "@/components/fleet/pebble";
 import { Studio, type AgentMotion } from "@/components/fleet/studio";
+import { markAgentRead, useReplies } from "@/lib/fleet/replies";
 
 export function Mission({ grokOn }: { grokOn: boolean }) {
   const campaign = useCampaign();
@@ -32,6 +33,11 @@ export function Mission({ grokOn }: { grokOn: boolean }) {
   const source = useDesk((state) => state.overrides[state.campaignId]?.source);
   const [moves, setMoves] = useState<Record<string, string>>({});
   const [briefOpen, setBriefOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const unreadByAgent = useReplies((state) => state.unreadByAgent);
+  const totalUnread = useReplies((state) => state.totalUnread);
+  const replyPulse = useReplies((state) => state.pulse);
+  const pulseAgents = useReplies((state) => state.pulseAgents);
   const tasks = useDesk((state) => state.syncTasks);
   const hqOrder = useDesk((state) => state.hqOrder);
 
@@ -123,6 +129,14 @@ export function Mission({ grokOn }: { grokOn: boolean }) {
           onWrite={(target) =>
             useDesk.getState().setHqCompose({ token: Date.now(), type: target.type, id: target.id })
           }
+          replyPulse={replyPulse}
+          replyAgents={pulseAgents}
+          unreadByAgent={unreadByAgent}
+          onReplyOpen={(agentId) => {
+            setSelected(agentId);
+            useDesk.getState().setHqCompose({ token: Date.now(), type: "agent", id: agentId });
+            void markAgentRead(agentId);
+          }}
         />
 
         {/* Mobile room quick-select */}
@@ -152,46 +166,96 @@ export function Mission({ grokOn }: { grokOn: boolean }) {
           </p>
         ) : null}
 
-        {/* Left compact roster */}
-        <aside className="absolute top-3 left-3 z-20 hidden max-h-[60%] w-52 flex-col overflow-hidden rounded-3xl border border-white/10 bg-ink/80 text-paper shadow-xl backdrop-blur-md lg:flex">
-          <div className="flex items-baseline justify-between px-3.5 pt-3 pb-2">
-            <h2 className="font-display text-xl">El equipo</h2>
-            <p className="text-[11px] text-fog">{AGENTS.length} agentes</p>
-          </div>
-          <div className="flex flex-col gap-3 overflow-y-auto px-2 pb-3">
-            {ROOM_IDS.map((id) => (
-              <section key={id}>
-                <h3 className="px-2 text-[11px] font-medium tracking-wide text-fog/80 uppercase">
-                  {roomMeta(id).dept}
-                </h3>
-                <ul className="mt-1">
-                  {agentsIn(id).map((agent) => {
-                    const on = selected === agent.id;
-                    return (
-                      <li key={agent.id}>
-                        <button
-                          type="button"
-                          onClick={() => setSelected(on ? null : agent.id)}
-                          className={`flex w-full items-start gap-2 rounded-2xl px-2 py-1.5 text-left transition ${
-                            on ? "bg-apricot text-ink" : "text-paper hover:bg-white/5"
-                          }`}
-                        >
-                          <Pebble room={agent.room} className="mt-0.5 h-7 w-7 shrink-0" />
-                          <span className="min-w-0">
-                            <span className="block text-sm font-medium leading-tight">{agent.name}</span>
-                            <span className={`block truncate text-[11px] ${on ? "text-ink/80" : "text-fog"}`}>
-                              {tasks[agent.id] || moves[agent.id] || agent.note}
+        {/* Left team panel: collapsed pill by default */}
+        {!teamOpen ? (
+          <button
+            type="button"
+            onClick={() => setTeamOpen(true)}
+            className={`absolute top-3 left-3 z-20 hidden h-11 items-center gap-2 rounded-full border border-white/10 bg-ink/85 px-3.5 text-sm text-paper shadow-xl backdrop-blur-md transition-all duration-300 ease-out lg:inline-flex ${
+              replyPulse > 0 ? "office-nudge" : ""
+            }`}
+            key={`team-pill-${replyPulse}`}
+          >
+            <span className="font-display text-base">El equipo</span>
+            <span className="text-[11px] text-fog">{AGENTS.length}</span>
+            {totalUnread > 0 ? (
+              <span className="inline-flex h-5 min-w-5 items-center gap-1 rounded-full bg-apricot px-1.5 text-[11px] font-semibold text-ink">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ink" />
+                {totalUnread}
+              </span>
+            ) : null}
+            <ChevronRight className="h-4 w-4 text-fog" aria-hidden="true" />
+          </button>
+        ) : (
+          <aside
+            key={`team-panel-${replyPulse}`}
+            className={`absolute top-3 left-3 z-20 hidden max-h-[60%] w-56 origin-top-left flex-col overflow-hidden rounded-3xl border border-white/10 bg-ink/80 text-paper shadow-xl backdrop-blur-md transition-all duration-300 ease-out lg:flex ${
+              replyPulse > 0 ? "office-nudge" : ""
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 px-3.5 pt-3 pb-2">
+              <div className="flex items-baseline gap-2">
+                <h2 className="font-display text-xl">El equipo</h2>
+                <p className="text-[11px] text-fog">{AGENTS.length} agentes</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTeamOpen(false)}
+                aria-label="Minimizar El equipo"
+                className="grid h-8 w-8 place-items-center rounded-full bg-white/5 text-fog hover:text-paper"
+              >
+                <ChevronDown className="h-4 w-4 -rotate-90" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-3 overflow-y-auto px-2 pb-3">
+              {ROOM_IDS.map((id) => (
+                <section key={id}>
+                  <h3 className="px-2 text-[11px] font-medium tracking-wide text-fog/80 uppercase">
+                    {roomMeta(id).dept}
+                  </h3>
+                  <ul className="mt-1">
+                    {agentsIn(id).map((agent) => {
+                      const on = selected === agent.id;
+                      const unread = unreadByAgent[agent.id] ?? 0;
+                      const nudged = pulseAgents.includes(agent.id) && replyPulse > 0;
+                      return (
+                        <li key={agent.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelected(on ? null : agent.id);
+                              if (unread > 0) {
+                                useDesk.getState().setHqCompose({ token: Date.now(), type: "agent", id: agent.id });
+                                void markAgentRead(agent.id);
+                              }
+                            }}
+                            className={`flex w-full items-start gap-2 rounded-2xl px-2 py-1.5 text-left transition ${
+                              on ? "bg-apricot text-ink" : "text-paper hover:bg-white/5"
+                            } ${nudged ? "office-nudge" : ""}`}
+                          >
+                            <Pebble room={agent.room} className="mt-0.5 h-7 w-7 shrink-0" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-medium leading-tight">{agent.name}</span>
+                              <span className={`block truncate text-[11px] ${on ? "text-ink/80" : "text-fog"}`}>
+                                {tasks[agent.id] || moves[agent.id] || agent.note}
+                              </span>
                             </span>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </aside>
+                            {unread > 0 ? (
+                              <span className="mt-0.5 inline-flex h-5 min-w-5 items-center gap-1 rounded-full bg-apricot px-1.5 text-[11px] font-semibold text-ink">
+                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ink" />
+                                {unread}
+                              </span>
+                            ) : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </aside>
+        )}
 
         {/* Bottom-right Brief / Nuevo objetivo trigger (collapsed by default) */}
         {!briefOpen ? (

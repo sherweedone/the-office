@@ -69,23 +69,6 @@ export type Campaign = Draft & {
   goal: string;
 };
 
-const LINE: Record<string, (subject: string, fact: string) => string> = {
-  atlas: (subject) => `Atlas sincroniza el calendario de ${subject} entre salas.`,
-  kai: (subject) => `Kai prepara dos variantes de pauta para ${subject}.`,
-  milo: (_subject, fact) => `Milo registra esta métrica base: ${fact}.`,
-  nexo: (subject) => `Nexo cierra la especificación técnica de ${subject}.`,
-  rhea: (subject) => `Rhea valida el recorrido de usuario para ${subject}.`,
-  silo: (subject) => `Silo deja listos los componentes visuales de ${subject}.`,
-  orla: (subject) => `Orla prepara el clip interactivo de ${subject}.`,
-  bram: (subject) => `Bram deja el titular de ${subject} en una línea.`,
-  taro: (subject) => `Taro adapta ${subject} a formato corto y newsletter.`,
-  cora: (subject) => `Cora redacta la secuencia de lanzamiento de ${subject}.`,
-  fenn: (subject) => `Fenn alinea partners clave para amplificar ${subject}.`,
-  nia: (subject) => `Nia automatiza el despliegue y alertas de ${subject}.`,
-  otis: (subject) => `Otis actualiza la guía rápida para ${subject}.`,
-  juno: (_subject, fact) => `Juno aporta el benchmark de mercado: ${fact}.`,
-};
-
 function packsFor(
   subject: string,
   fact: string,
@@ -100,7 +83,7 @@ function packsFor(
     lines: Object.fromEntries(
       agentsIn(room)
         .filter((agent) => !agent.lead)
-        .map((agent) => [agent.id, LINE[agent.id]?.(subject, fact) ?? agent.note]),
+        .map((agent) => [agent.id, `${agent.name}: ${agent.note}`]),
     ),
   }));
 }
@@ -121,14 +104,14 @@ export const CAMPAIGNS: Campaign[] = [
       "el lanzamiento público",
       "build limpio sin credenciales y arranque en 3 comandos",
       {
-        hq: "Nova alinea el orden de salida: código verificado primero, anuncio después.",
-        growth: "Sora enfoca la distribución en demos cortas y comunidad open-source.",
-        product: "Vega prioriza configuración de equipos en un solo archivo.",
-        design: "Kira deja la arquitectura del estudio limpia y legible sin ruido.",
-        content: "Lira prepara el README bilingüe y el hilo de lanzamiento.",
-        sales: "Zane prepara el mensaje para equipos que quieran desplegar su propia instancia.",
-        ops: "Dax verifica cero secretos filtrados y typecheck en verde.",
-        research: "Eris documenta los flujos más pedidos por equipos de agentes IA.",
+        hq: `${leadOf("hq").name} alinea el orden de salida: código verificado primero, anuncio después.`,
+        growth: `${leadOf("growth").name} enfoca la distribución en demos cortas y comunidad open-source.`,
+        product: `${leadOf("product").name} prioriza configuración de equipos en un solo archivo.`,
+        design: `${leadOf("design").name} deja la arquitectura del estudio limpia y legible sin ruido.`,
+        content: `${leadOf("content").name} prepara el README bilingüe y el hilo de lanzamiento.`,
+        sales: `${leadOf("sales").name} prepara el mensaje para equipos que quieran desplegar su propia instancia.`,
+        ops: `${leadOf("ops").name} verifica cero secretos filtrados y typecheck en verde.`,
+        research: `${leadOf("research").name} documenta los flujos más pedidos por equipos de agentes IA.`,
       },
       {
         design: "Aprobar la estética final del estudio 3D.",
@@ -140,29 +123,29 @@ export const CAMPAIGNS: Campaign[] = [
       {
         id: "launch-art",
         room: "design",
-        agentName: "Kira",
+        agentName: leadOf("design").name,
         title: "Dirección de arte del estudio 3D",
         body: "Estudio arquitectónico limpio con iluminación cálida, mesas de roble y placas minimalistas.",
       },
       {
         id: "launch-thread",
         room: "content",
-        agentName: "Lira",
+        agentName: leadOf("content").name,
         title: "Hilo de lanzamiento en X",
         body: "Demostración directa de 30 segundos + enlace al repositorio MIT listo para clonar.",
       },
       {
         id: "launch-qa",
         room: "ops",
-        agentName: "Dax",
+        agentName: leadOf("ops").name,
         title: "Auditoría de privacidad y build",
         body: "Cero tokens o datos personales en el repositorio. Typecheck y build en verde.",
       },
     ],
     handovers: [
-      { id: "h1", from: "Diseño", to: "Producto", note: "Kira entrega el sistema visual y las proporciones del estudio." },
-      { id: "h2", from: "QA & Ops", to: "Dirección · HQ", note: "Dax confirma auditoría limpia y build verificado." },
-      { id: "h3", from: "Contenido", to: "Growth", note: "Lira entrega el README y el copy final para distribución." },
+      { id: "h1", from: "Diseño", to: "Producto", note: `${leadOf("design").name} entrega el sistema visual y las proporciones del estudio.` },
+      { id: "h2", from: "QA & Ops", to: "Dirección · HQ", note: `${leadOf("ops").name} confirma auditoría limpia y build verificado.` },
+      { id: "h3", from: "Contenido", to: "Growth", note: `${leadOf("content").name} entrega el README y el copy final para distribución.` },
     ],
     proofs: [],
   },
@@ -181,10 +164,10 @@ export const CAMPAIGNS: Campaign[] = [
       "el puente de webhooks",
       "entrega verificada con respaldo local automático",
       {
-        hq: "Nova coordina prioridades entre Producto, QA y Contenido.",
-        product: "Vega define el contrato simple de /api/message-hq y /api/status-sync.",
-        ops: "Dax prueba casos borde de timeout y validación de cabeceras.",
-        research: "Eris compara patrones de integración con Grok Bot, n8n y webhooks propios.",
+        hq: `${leadOf("hq").name} coordina prioridades entre Producto, QA y Contenido.`,
+        product: `${leadOf("product").name} define el contrato simple de /api/message-hq y /api/status-sync.`,
+        ops: `${leadOf("ops").name} prueba casos borde de timeout y validación de cabeceras.`,
+        research: `${leadOf("research").name} compara patrones de integración con Grok Bot, n8n y webhooks propios.`,
       },
       {
         product: "Aprobar el esquema final del payload JSON.",
@@ -195,21 +178,21 @@ export const CAMPAIGNS: Campaign[] = [
       {
         id: "sprint-spec",
         room: "product",
-        agentName: "Vega",
+        agentName: leadOf("product").name,
         title: "Contrato de API /api/message-hq",
         body: "Soporta mensajes a Dirección, a una sala completa o a un agente específico.",
       },
       {
         id: "sprint-ops",
         room: "ops",
-        agentName: "Dax",
+        agentName: leadOf("ops").name,
         title: "Validación de seguridad del puente",
         body: "Solo acepta HTTPS, sin exponer secretos en el cliente ni en el repositorio.",
       },
     ],
     handovers: [
-      { id: "h4", from: "Research", to: "Producto", note: "Eris entrega ejemplos de payloads para Grok Bot y webhooks genéricos." },
-      { id: "h5", from: "Producto", to: "QA & Ops", note: "Vega entrega la especificación lista para pruebas." },
+      { id: "h4", from: "Research", to: "Producto", note: `${leadOf("research").name} entrega ejemplos de payloads para Grok Bot y webhooks genéricos.` },
+      { id: "h5", from: "Producto", to: "QA & Ops", note: `${leadOf("product").name} entrega la especificación lista para pruebas.` },
     ],
     proofs: [],
   },
@@ -240,10 +223,10 @@ export function draftFromGoal(goal: string, client: string): Draft {
       subject,
       fact,
       {
-        hq: `Nova ordena las prioridades de ${subject}.`,
-        design: `Kira propone la dirección visual de ${subject}.`,
-        content: `Lira sintetiza el mensaje principal de ${subject}.`,
-        ops: `Dax verifica calidad y consistencia antes del sí.`,
+        hq: `${leadOf("hq").name} ordena las prioridades de ${subject}.`,
+        design: `${leadOf("design").name} propone la dirección visual de ${subject}.`,
+        content: `${leadOf("content").name} sintetiza el mensaje principal de ${subject}.`,
+        ops: `${leadOf("ops").name} verifica calidad y consistencia antes del sí.`,
       },
       {
         design: `Aprobar la propuesta visual de ${subject}.`,
@@ -267,8 +250,8 @@ export function draftFromGoal(goal: string, client: string): Draft {
       },
     ],
     handovers: [
-      { id: `ho-${Date.now()}-1`, from: "Dirección · HQ", to: "Producto", note: `Nova pasa el brief de ${subject}.` },
-      { id: `ho-${Date.now()}-2`, from: "Diseño", to: "QA & Ops", note: "Kira entrega las piezas para revisión final." },
+      { id: `ho-${Date.now()}-1`, from: "Dirección · HQ", to: "Producto", note: `${leadOf("hq").name} pasa el brief de ${subject}.` },
+      { id: `ho-${Date.now()}-2`, from: "Diseño", to: "QA & Ops", note: `${leadOf("design").name} entrega las piezas para revisión final.` },
     ],
     proofs: [],
   };

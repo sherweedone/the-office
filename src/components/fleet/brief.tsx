@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
-import { isClosed, leadOf, verdictKey } from "@/lib/fleet/model";
+import { useState } from "react";
+import { ROOM_IDS, agentsIn, isClosed, leadOf, roomMeta, verdictKey, type RoomId } from "@/lib/fleet/model";
+import { tasksFor, useProjects } from "@/lib/fleet/projects";
 import { useCampaign, useDesk } from "@/lib/fleet/store";
 import { Portrait } from "@/components/fleet/pebble";
 
@@ -8,80 +9,85 @@ export function Brief() {
   const campaignId = useDesk((state) => state.campaignId);
   const verdicts = useDesk((state) => state.verdicts);
   const setRoom = useDesk((state) => state.setRoom);
-  const setFocusReview = useDesk((state) => state.setFocusReview);
-
-  const waiting = campaign.packs.filter((pack) => {
-    if (!pack.needsYes) return false;
-    const related = campaign.reviews.filter((item) => item.room === pack.room);
-    if (related.length === 0) return true;
-    return related.some((item) => !isClosed(verdicts[verdictKey(campaignId, item.id)]));
-  });
+  const tasks = useProjects((state) => state.tasks);
+  const [filter, setFilter] = useState<RoomId | "all">("all");
+  const rooms = ROOM_IDS.filter((id) => filter === "all" || id === filter);
 
   return (
     <section>
-      <header className="mb-5 max-w-xl">
+      <header className="mb-5 max-w-2xl">
         <h2 className="font-display text-4xl text-paper">
-          Una mesa, <span className="italic text-apricot">un brief</span>
+          Brief <span className="italic text-apricot">por proyecto</span>
         </h2>
         <p className="mt-1 text-fog">Promesa: {campaign.promise}</p>
       </header>
-      <div className="grid gap-3 lg:grid-cols-3">
-        <Column title="Hecho">
-          {campaign.packs.map((pack) => (
-            <button key={pack.room} type="button" onClick={() => setRoom(pack.room)} className="flex w-full gap-3 border-t border-line py-3 text-left">
-              <Portrait room={pack.room} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
-              <span>
-                <span className="block font-medium">{leadOf(pack.room).name}</span>
-                <span className="block text-sm text-mute">
-                  {pack.count} piezas. La fuerte: {pack.strongest}
-                </span>
-              </span>
+      <div className="mb-4 flex gap-2 overflow-x-auto">
+        <Pill label="Todos" active={filter === "all"} onClick={() => setFilter("all")} />
+        {ROOM_IDS.map((id) => (
+          <Pill key={id} label={roomMeta(id).dept} active={filter === id} onClick={() => setFilter(id)} />
+        ))}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {rooms.map((id) => {
+          const pack = campaign.packs.find((item) => item.room === id);
+          const roomTasks = tasksFor(id, tasks);
+          const running = roomTasks.filter((task) => task.status === "en-marcha");
+          const done = roomTasks.filter((task) => task.status === "hecho");
+          const pending = campaign.reviews.filter(
+            (item) => item.room === id && !isClosed(verdicts[verdictKey(campaignId, item.id)]),
+          );
+          const next = pending[0]?.title || running[0]?.title || pack?.needsYes || "Sin siguiente paso pendiente.";
+          const lead = leadOf(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setRoom(id)}
+              className="rounded-3xl bg-paper p-4 text-left text-ink"
+            >
+              <div className="flex items-center gap-3">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: roomMeta(id).color }} />
+                <Portrait room={id} alt="" className="h-11 w-11 rounded-full object-cover" />
+                <div>
+                  <h3 className="font-display text-2xl leading-none">{roomMeta(id).dept}</h3>
+                  <p className="mt-1 text-sm text-mute">
+                    {lead.name} · {agentsIn(id).length} integrantes
+                  </p>
+                </div>
+              </div>
+              <dl className="mt-4 grid gap-2 text-sm">
+                <div>
+                  <dt className="text-xs font-medium text-mute">En marcha / Hecho</dt>
+                  <dd>
+                    {running.length} en marcha · {done.length} hecho
+                    {running[0] ? ` · ${running[0].title}` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-mute">Pendiente de aprobación</dt>
+                  <dd>{pending.length ? `${pending.length} · ${pending[0].title}` : "Nada pendiente."}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-mute">Siguiente paso</dt>
+                  <dd>{next}</dd>
+                </div>
+              </dl>
             </button>
-          ))}
-        </Column>
-        <Column title="Espera tu sí">
-          {waiting.length === 0 ? <p className="text-sm text-mute">No queda nada esperando.</p> : null}
-          {waiting.map((pack) => {
-            const review = campaign.reviews.find(
-              (item) => item.room === pack.room && !isClosed(verdicts[verdictKey(campaignId, item.id)]),
-            );
-            return (
-              <button
-                key={pack.room}
-                type="button"
-                onClick={() => (review ? setFocusReview(review.id) : setRoom(pack.room))}
-                className="flex w-full gap-3 border-t border-line py-3 text-left"
-              >
-                <Portrait room={pack.room} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
-                <span>
-                  <span className="block font-medium">{leadOf(pack.room).name}</span>
-                  <span className="block text-sm text-mute">{pack.needsYes}</span>
-                </span>
-              </button>
-            );
-          })}
-        </Column>
-        <Column title="Lo que sigue">
-          {campaign.days.map((day) => (
-            <div key={day.label} className="flex gap-3 border-t border-line py-3">
-              <Portrait room="hq" alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
-              <span>
-                <span className="block font-medium">{day.label}</span>
-                <span className="block text-sm text-mute">{day.line}</span>
-              </span>
-            </div>
-          ))}
-        </Column>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-function Column({ title, children }: { title: string; children: ReactNode }) {
+function Pill({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
-    <section className="rounded-3xl bg-paper p-4 text-ink">
-      <h3 className="font-display text-2xl">{title}</h3>
-      <div className="mt-2">{children}</div>
-    </section>
+    <button
+      type="button"
+      onClick={onClick}
+      className={`h-10 shrink-0 rounded-full px-3 text-sm ${active ? "bg-apricot text-ink" : "bg-ink-2 text-paper"}`}
+    >
+      {label}
+    </button>
   );
 }

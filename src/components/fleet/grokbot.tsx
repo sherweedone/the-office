@@ -13,7 +13,7 @@ const SAMPLE = `{
     {
       "id": "demo-release",
       "room": "design",
-      "agentName": "Kira",
+      "agentName": "Diseño",
       "title": "Estudio arquitectónico 3D",
       "body": "Mesas de roble, divisores de vidrio y placas minimalistas listas.",
       "verdict": "later"

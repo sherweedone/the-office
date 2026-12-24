@@ -4,6 +4,7 @@ import { AGENTS, ROOM_IDS, leadOf, roomMeta, type RoomId } from "@/lib/fleet/mod
 import { DEFAULT_OFFICE_WEBHOOK, HQ_AGENT_CHAT_URL } from "@/lib/fleet/hq";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { useDesk } from "@/lib/fleet/store";
+import { markAgentRead, requestReplyRefresh, useReplies } from "@/lib/fleet/replies";
 
 function channelUrl(): string {
   const prefix = previewPathPrefix(window.location.hostname, window.location.pathname) ?? "";
@@ -54,6 +55,10 @@ export function HqChannelButton() {
   const compose = useDesk((s) => s.hqCompose);
   const closeToken = useDesk((s) => s.closeOverlaysToken);
   const hqLead = leadOf("hq");
+  const replies = useReplies((s) => s.replies);
+  const sentReplies = useReplies((s) => s.sent);
+  const totalUnread = useReplies((s) => s.totalUnread);
+  const unreadByAgent = useReplies((s) => s.unreadByAgent);
 
   useEffect(() => {
     if (closeToken > 0) setOpen(false);
@@ -62,9 +67,24 @@ export function HqChannelButton() {
   useEffect(() => {
     if (!compose) return;
     setOpen(true);
-    setKind(compose.type);
+    setKind(compose.type === "hq" ? "hq" : compose.type);
     setTargetId(compose.id);
   }, [compose]);
+
+  const focusedAgentId =
+    kind === "agent" ? targetId : kind === "department" ? leadOf((ROOM_IDS as readonly string[]).includes(targetId) ? (targetId as RoomId) : "hq").id : hqLead.id;
+
+  useEffect(() => {
+    if (!open) return;
+    if (kind === "department") {
+      const room = (ROOM_IDS as readonly string[]).includes(targetId) ? (targetId as RoomId) : "hq";
+      for (const agent of AGENTS.filter((item) => item.room === room)) {
+        if ((unreadByAgent[agent.id] ?? 0) > 0) void markAgentRead(agent.id);
+      }
+      return;
+    }
+    if ((unreadByAgent[focusedAgentId] ?? 0) > 0) void markAgentRead(focusedAgentId);
+  }, [open, kind, targetId, focusedAgentId, unreadByAgent]);
 
   useEffect(() => {
     if (!open) return;
@@ -151,6 +171,7 @@ export function HqChannelButton() {
         agentId: data.agentId || hqLead.id,
         targetType: data.targetType || kind,
       });
+      requestReplyRefresh();
     } finally {
       setBusy(false);
     }
@@ -161,11 +182,17 @@ export function HqChannelButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-10 items-center gap-2 rounded-full bg-apricot px-3.5 text-sm font-medium text-ink shadow-sm transition hover:brightness-105"
+        className="relative inline-flex h-10 items-center gap-2 rounded-full bg-apricot px-3.5 text-sm font-medium text-ink shadow-sm transition hover:brightness-105"
       >
         <MessageSquare className="h-4 w-4" aria-hidden="true" />
         <span className="hidden sm:inline">Hablar con Dirección</span>
         <span className="sm:hidden">Dirección</span>
+        {totalUnread > 0 ? (
+          <span className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full bg-ink px-1 text-[10px] font-semibold text-apricot">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-apricot" />
+            {totalUnread}
+          </span>
+        ) : null}
       </button>
       {open ? (
         <div
@@ -317,22 +344,51 @@ export function HqChannelButton() {
 
             {notice ? <p className="text-xs text-apricot">{notice}</p> : null}
 
-            {state.notes.length > 0 ? (
-              <div className="border-t border-line-dark pt-3">
-                <p className="text-xs font-medium text-fog">Últimos envíos</p>
-                <ul className="mt-2 flex flex-col gap-2">
-                  {[...state.notes].reverse().slice(0, 5).map((note) => (
-                    <li key={note.id} className="rounded-xl bg-ink/80 px-3 py-2 text-xs">
-                      <div className="flex items-center justify-between text-fog">
-                        <span>{note.targetName}</span>
-                        <span>{note.at}</span>
+            <div className="border-t border-line-dark pt-3">
+              <p className="text-xs font-medium text-fog">Conversación</p>
+              <ul className="mt-2 flex max-h-56 flex-col gap-2 overflow-y-auto">
+                {[
+                  ...sentReplies.map((note) => ({
+                    id: note.id,
+                    kind: "sent" as const,
+                    name: note.targetName,
+                    text: note.message,
+                    at: note.at,
+                    agentId: note.agentId,
+                    room: note.room,
+                  })),
+                  ...replies.map((note) => ({
+                    id: note.id,
+                    kind: "reply" as const,
+                    name: note.agentName,
+                    text: note.message,
+                    at: note.at,
+                    agentId: note.agentId,
+                    room: note.room,
+                  })),
+                ]
+                  .filter((item) => {
+                    if (kind === "agent") return item.agentId === targetId;
+                    if (kind === "department") return item.room === targetId;
+                    return item.agentId === hqLead.id || item.room === "hq";
+                  })
+                  .sort((a, b) => a.at.localeCompare(b.at))
+                  .map((item) => (
+                    <li
+                      key={item.id}
+                      className={`max-w-[90%] rounded-2xl px-3 py-2 text-xs ${
+                        item.kind === "sent" ? "ml-auto bg-apricot text-ink" : "mr-auto border border-white/10 bg-ink text-paper"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3 opacity-80">
+                        <span>{item.kind === "sent" ? `Tú → ${item.name}` : item.name}</span>
+                        <span>{new Date(item.at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span>
                       </div>
-                      <p className="mt-1 text-paper">{note.message}</p>
+                      <p className="mt-1">{item.text}</p>
                     </li>
                   ))}
-                </ul>
-              </div>
-            ) : null}
+              </ul>
+            </div>
 
             {HQ_AGENT_CHAT_URL ? (
               <a

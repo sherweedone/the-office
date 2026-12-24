@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { AGENTS, ROOMS, roomMeta, type Agent, type RoomId } from "@/lib/fleet/model";
 import { bindStudioReset, bindStudioZoom } from "@/lib/fleet/zoom";
 import type { StudioProps } from "@/components/fleet/studio";
+import { useReplies } from "@/lib/fleet/replies";
 import type { HqOrder } from "@/lib/fleet/store";
 
 const ROOM_HEX: Record<RoomId, string> = Object.fromEntries(
@@ -121,6 +122,7 @@ type SimAgent = {
   moving: boolean;
   say: string;
   action: string;
+  hopUntil: number;
   rig?: Rig;
 };
 
@@ -193,6 +195,7 @@ function makeSim(onlyRoom?: RoomId): SimAgent[] {
         moving: false,
         say: "",
         action: `${agent.name} está en su mesa.`,
+        hopUntil: 0,
       });
     });
   }
@@ -465,8 +468,12 @@ function animateRigs(list: SimAgent[], dt: number) {
     agent.phase += dt * (agent.moving ? 7.2 : 1.5);
     const swing = agent.moving ? Math.sin(agent.phase) * 0.52 : 0;
     const bob = agent.moving ? Math.abs(Math.sin(agent.phase)) * 0.055 : Math.sin(agent.phase) * 0.012;
-    rig.root.position.set(agent.x, 0, agent.z);
+    const hopLeft = Math.max(0, agent.hopUntil - performance.now());
+    const hop = hopLeft > 0 ? Math.sin((1 - hopLeft / 700) * Math.PI) * 0.16 : 0;
+    const nod = hopLeft > 0 ? Math.sin((1 - hopLeft / 700) * Math.PI * 2) * 0.12 : 0;
+    rig.root.position.set(agent.x, hop, agent.z);
     rig.root.rotation.y = agent.yaw;
+    rig.body.rotation.x = nod;
     rig.body.position.y = 0.44 + bob;
     rig.body.scale.set(
       1 - bob * 0.16,
@@ -1226,6 +1233,83 @@ function CameraRig({ onlyRoom }: { onlyRoom?: RoomId }) {
   return null;
 }
 
+
+function ReplyBubbles({
+  agentsRef,
+  unreadByAgent,
+  onReplyOpen,
+}: {
+  agentsRef: MutableRefObject<SimAgent[]>;
+  unreadByAgent: Record<string, number>;
+  onReplyOpen?: (agentId: string) => void;
+}) {
+  const replies = useReplies((state) => state.replies);
+  const [cards, setCards] = useState<{ id: string; name: string; text: string; unread: number }[]>([]);
+  const anchors = useRef<Record<string, THREE.Group | null>>({});
+  const timer = useRef(0);
+
+  useFrame((_, raw) => {
+    timer.current += raw;
+    const list = agentsRef.current;
+    for (const agent of list) {
+      anchors.current[agent.id]?.position.set(agent.x, 1.72 * agent.scale, agent.z);
+    }
+    if (timer.current < 0.2) return;
+    timer.current = 0;
+    const next: { id: string; name: string; text: string; unread: number }[] = [];
+    for (const agent of list) {
+      const unread = unreadByAgent[agent.id] ?? 0;
+      if (unread <= 0) continue;
+      const latest = [...replies].reverse().find((reply) => reply.agentId === agent.id && !reply.read);
+      if (!latest) continue;
+      next.push({ id: agent.id, name: agent.name, text: latest.message, unread });
+    }
+    setCards((prev) => {
+      if (prev.length === next.length && prev.every((item, i) => item.id === next[i].id && item.text === next[i].text && item.unread === next[i].unread)) {
+        return prev;
+      }
+      return next;
+    });
+  });
+
+  return (
+    <>
+      {agentsRef.current.map((agent) => (
+        <group
+          key={agent.id}
+          ref={(node) => {
+            anchors.current[agent.id] = node;
+          }}
+        >
+          {cards.find((card) => card.id === agent.id) ? (
+            <Html center distanceFactor={9.2} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
+              <button
+                type="button"
+                className="relative w-48 rounded-2xl border border-white/15 bg-[#141820]/92 px-3 py-2.5 text-left text-[#f6f1e8] shadow-xl backdrop-blur-md"
+                style={{ pointerEvents: "auto" }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onReplyOpen?.(agent.id);
+                }}
+              >
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-apricot" />
+                  <span className="text-[11px] font-semibold text-apricot">{agent.name}</span>
+                </span>
+                <span className="mt-1 line-clamp-3 block text-xs leading-snug text-[#f6f1e8]/90">
+                  {cards.find((card) => card.id === agent.id)?.text}
+                </span>
+                <span className="absolute left-1/2 top-full h-0 w-0 -translate-x-1/2 border-x-[7px] border-t-[8px] border-x-transparent border-t-[#141820]/92" />
+              </button>
+            </Html>
+          ) : null}
+        </group>
+      ))}
+    </>
+  );
+}
+
 function Speech({
   agentsRef,
   selectedId,
@@ -1376,6 +1460,10 @@ function World({
   busyIds,
   order,
   onWrite,
+  replyPulse = 0,
+  replyAgents = [],
+  unreadByAgent = {},
+  onReplyOpen,
 }: {
   running: boolean;
   pulse?: RoomId | null;
@@ -1388,6 +1476,10 @@ function World({
   busyIds: string[];
   order: HqOrder | null;
   onWrite?: (target: { type: "agent" | "department"; id: string }) => void;
+  replyPulse?: number;
+  replyAgents?: string[];
+  unreadByAgent?: Record<string, number>;
+  onReplyOpen?: (agentId: string) => void;
 }) {
   const agents = useMemo(() => makeSim(onlyRoom), [onlyRoom]);
   const agentsRef = useRef<SimAgent[]>(agents);
@@ -1417,6 +1509,14 @@ function World({
   }, [lines]);
 
   const busy = useMemo(() => new Set(busyIds), [busyIds]);
+
+  useEffect(() => {
+    if (!replyPulse || replyAgents.length === 0) return;
+    const until = performance.now() + 700;
+    for (const agent of agentsRef.current) {
+      if (replyAgents.includes(agent.id)) agent.hopUntil = until;
+    }
+  }, [replyPulse, replyAgents]);
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05);
@@ -1484,6 +1584,7 @@ function World({
       ))}
       <Folder agentsRef={agentsRef} handoff={handoff} />
       <Speech agentsRef={agentsRef} selectedId={selectedId} onOpenRoom={onOpenRoom} onWrite={onWrite} />
+      <ReplyBubbles agentsRef={agentsRef} unreadByAgent={unreadByAgent} onReplyOpen={onReplyOpen} />
       <CameraRig onlyRoom={onlyRoom} />
 
       <mesh
@@ -1514,6 +1615,10 @@ export function StudioScene({
   busyIds = [],
   order = null,
   onWrite,
+  replyPulse = 0,
+  replyAgents = [],
+  unreadByAgent = {},
+  onReplyOpen,
 }: StudioProps) {
   const [own, setOwn] = useState<string | null>(null);
   const selected = selectedId !== undefined ? selectedId : own;
@@ -1547,6 +1652,10 @@ export function StudioScene({
         busyIds={busyIds}
         order={order}
         onWrite={onWrite}
+        replyPulse={replyPulse}
+        replyAgents={replyAgents}
+        unreadByAgent={unreadByAgent}
+        onReplyOpen={onReplyOpen}
       />
     </Canvas>
   );

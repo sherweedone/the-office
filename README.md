@@ -120,6 +120,32 @@ Push live agent states and approval cards into the studio (optional header `x-of
 }
 ```
 
+### 3. Incoming agent replies (`POST /api/hq-reply`)
+Agents (or your webhook automation) can answer back into the office. The reply appears as a 3D speech bubble above that agent and as an unread badge in **El equipo**, **Salas**, and **Hablar con Dirección**.
+
+`GET /api/hq-reply` returns `{ ok, replies, sent, unreadByAgent, totalUnread }`.
+
+`POST /api/hq-reply` with a reply:
+
+```json
+{
+  "agentId": "nova",
+  "message": "Listo, ya revisé el encargo."
+}
+```
+
+If `agentId`, `agentName`, and `room` are omitted, the reply is attributed to the HQ lead.
+
+If `OFFICE_SYNC_SECRET` is set, send header `x-office-sync: <secret>` or `Authorization: Bearer <secret>`.
+
+Mark replies as read:
+
+```json
+{ "action": "markRead", "agentId": "nova" }
+```
+
+Omit `agentId` to mark every reply as read.
+
 ---
 
 ## 🖥️ Install as a Desktop App / Instalar como App de Escritorio

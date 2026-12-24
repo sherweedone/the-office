@@ -1,5 +1,6 @@
 import { AGENTS, agentById, leadOf, roomMeta } from "@/lib/fleet/model";
 import { isRoom, officeWebhook } from "@/lib/fleet/hq";
+import { recordSent } from "@/lib/fleet/reply-store";
 
 export type HqTarget = "hq" | "department" | "agent";
 
@@ -114,6 +115,13 @@ export async function deliverHq(input: {
 
   const secret = process.env.OFFICE_WEBHOOK_SECRET?.trim() || input.secret?.trim() || seat.secret;
   const target = resolveTarget(input);
+  recordSent({
+    agentId: target.agentId,
+    room: target.room,
+    targetType: target.targetType,
+    targetName: target.targetName,
+    message: text,
+  });
 
   const payload = {
     source: "the-office",

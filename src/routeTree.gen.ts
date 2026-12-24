@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiHqReplyRouteImport } from './routes/api/hq-reply'
 import { Route as ApiMessageHqRouteImport } from './routes/api/message-hq'
 import { Route as ApiStatusSyncRouteImport } from './routes/api/status-sync'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHqReplyRoute = ApiHqReplyRouteImport.update({
+  id: '/api/hq-reply',
+  path: '/api/hq-reply',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMessageHqRoute = ApiMessageHqRouteImport.update({
@@ -31,30 +37,35 @@ const ApiStatusSyncRoute = ApiStatusSyncRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/hq-reply': typeof ApiHqReplyRoute
   '/api/message-hq': typeof ApiMessageHqRoute
   '/api/status-sync': typeof ApiStatusSyncRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/hq-reply': typeof ApiHqReplyRoute
   '/api/message-hq': typeof ApiMessageHqRoute
   '/api/status-sync': typeof ApiStatusSyncRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/hq-reply': typeof ApiHqReplyRoute
   '/api/message-hq': typeof ApiMessageHqRoute
   '/api/status-sync': typeof ApiStatusSyncRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/message-hq' | '/api/status-sync'
+  fullPaths: '/' | '/api/hq-reply' | '/api/message-hq' | '/api/status-sync'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/message-hq' | '/api/status-sync'
-  id: '__root__' | '/' | '/api/message-hq' | '/api/status-sync'
+  to: '/' | '/api/hq-reply' | '/api/message-hq' | '/api/status-sync'
+  id:
+    '__root__' | '/' | '/api/hq-reply' | '/api/message-hq' | '/api/status-sync'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiHqReplyRoute: typeof ApiHqReplyRoute
   ApiMessageHqRoute: typeof ApiMessageHqRoute
   ApiStatusSyncRoute: typeof ApiStatusSyncRoute
 }
@@ -66,6 +77,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/hq-reply': {
+      id: '/api/hq-reply'
+      path: '/api/hq-reply'
+      fullPath: '/api/hq-reply'
+      preLoaderRoute: typeof ApiHqReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/message-hq': {
@@ -87,6 +105,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiHqReplyRoute: ApiHqReplyRoute,
   ApiMessageHqRoute: ApiMessageHqRoute,
   ApiStatusSyncRoute: ApiStatusSyncRoute,
 }

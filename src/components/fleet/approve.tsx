@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isClosed, leadOf, verdictKey } from "@/lib/fleet/model";
+import { isClosed, leadOf, roomMeta, verdictKey } from "@/lib/fleet/model";
 import { useCampaign, useDesk } from "@/lib/fleet/store";
 import { Portrait } from "@/components/fleet/pebble";
 
@@ -17,8 +17,8 @@ export function Approve() {
   if (!preferred) {
     return (
       <section className="rounded-3xl bg-paper px-6 py-16 text-center text-ink">
-        <h2 className="font-display text-4xl">Nada espera tu sí</h2>
-        <p className="mt-2 text-mute">La cola está limpia. Lo aprobado vive en Hechos.</p>
+        <h2 className="font-display text-4xl">No hay aprobaciones pendientes</h2>
+        <p className="mt-2 text-mute">La cola está limpia. Lo aprobado queda registrado en Proyectos.</p>
       </section>
     );
   }
@@ -28,10 +28,10 @@ export function Approve() {
   return (
     <section>
       <header className="mb-4">
-        <h2 className="font-display text-4xl text-paper">
-          Tu <span className="italic text-apricot">sí</span> va al final
-        </h2>
-        <p className="text-fog">Nada sale de esta mesa hasta que lo dices.</p>
+        <h2 className="font-display text-4xl text-paper">Aprobaciones pendientes</h2>
+        <p className="mt-1 max-w-2xl text-fog">
+          Aquí llegan las piezas que tus agentes prepararon y necesitan tu visto bueno antes de publicarse o enviarse.
+        </p>
       </header>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_22rem]">
         <div className="rounded-3xl bg-paper p-3">
@@ -47,7 +47,7 @@ export function Approve() {
           <Portrait room={preferred.room} alt="" className="h-16 w-16 rounded-full object-cover" />
           <h3 className="mt-3 font-display text-3xl">{preferred.title}</h3>
           <p className="mt-1 text-sm text-mute">
-            {preferred.agentName} · {leadOf(preferred.room).name}
+            {leadOf(preferred.room).name} · {roomMeta(preferred.room).dept}
           </p>
           <p className="mt-3">{preferred.body}</p>
           <p className="mt-3 text-sm text-mute tabular-nums">
@@ -101,7 +101,7 @@ export function Approve() {
                   onClick={() => useDesk.getState().setFocusReview(item.id)}
                   className={`h-12 shrink-0 rounded-full px-3 text-sm ${item.id === preferred.id ? "bg-ink text-paper" : "bg-paper-2"}`}
                 >
-                  {item.agentName}
+                  {leadOf(item.room).name}
                 </button>
               ))}
             </div>

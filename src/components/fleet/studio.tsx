@@ -18,6 +18,10 @@ export type StudioProps = {
   busyIds?: string[];
   order?: HqOrder | null;
   onWrite?: (target: { type: "agent" | "department"; id: string }) => void;
+  replyPulse?: number;
+  replyAgents?: string[];
+  unreadByAgent?: Record<string, number>;
+  onReplyOpen?: (agentId: string) => void;
 };
 
 export function Studio(props: StudioProps) {

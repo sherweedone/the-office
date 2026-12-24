@@ -11,12 +11,13 @@ import { Rooms } from "@/components/fleet/rooms";
 import { Results } from "@/components/fleet/results";
 import { Approve } from "@/components/fleet/approve";
 import { Brief } from "@/components/fleet/brief";
+import { startReplyPolling, useReplies } from "@/lib/fleet/replies";
 
 const NAV: { id: ViewId; label: string; icon: typeof LayoutGrid }[] = [
   { id: "mission", label: "Mesa", icon: LayoutGrid },
   { id: "rooms", label: "Salas", icon: DoorOpen },
-  { id: "results", label: "Hechos", icon: Images },
-  { id: "approve", label: "El sí", icon: BadgeCheck },
+  { id: "results", label: "Proyectos", icon: Images },
+  { id: "approve", label: "Aprobaciones", icon: BadgeCheck },
   { id: "brief", label: "Brief", icon: ScrollText },
 ];
 
@@ -28,6 +29,7 @@ export function Desk() {
   const campaignId = useDesk((state) => state.campaignId);
   const verdicts = useDesk((state) => state.verdicts);
   const [grokOn, setGrokOn] = useState(false);
+  const totalUnread = useReplies((state) => state.totalUnread);
 
   useEffect(() => {
     const finish = () => useDesk.setState({ hydrated: true });
@@ -35,6 +37,8 @@ export function Desk() {
     if (useDesk.persist.hasHydrated()) finish();
     return unsub;
   }, []);
+
+  useEffect(() => startReplyPolling(), []);
 
   useEffect(() => {
     grokStatus()
@@ -70,7 +74,7 @@ export function Desk() {
               key={item.id}
               item={item}
               active={view === item.id}
-              count={item.id === "approve" ? waiting : undefined}
+              count={item.id === "approve" ? waiting : item.id === "rooms" && totalUnread > 0 ? totalUnread : undefined}
               onClick={() => setView(item.id)}
             />
           ))}
@@ -106,6 +110,11 @@ export function Desk() {
           >
             <item.icon className="h-5 w-5" aria-hidden="true" />
             <span>{item.label}</span>
+            {item.id === "rooms" && totalUnread > 0 ? (
+              <span className="absolute top-0 right-3 grid h-4 min-w-4 place-items-center rounded-full bg-apricot px-1 text-[10px] font-medium text-ink">
+                {totalUnread}
+              </span>
+            ) : null}
           </button>
         ))}
       </nav>
