@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Outfit", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --color-ink: #141820;
+  --color-ink-2: #1c2430;
+  --color-paper: #f6f1e8;
+  --color-paper-2: #fffaf3;
+  --color-line: #e4d9cc;
+  --color-line-dark: #2c3544;
+  --color-apricot: #e36a2f;
+  --color-moss: #1f6b56;
+  --color-mute: #6e655c;
+  --color-fog: #b7ab9e;
+  --color-danger: #8f3b32;
+}
+
+:root {
+  --room-hq: #e36a2f;
+  --room-growth: #6d5bd0;
+  --room-product: #3a92d0;
+  --room-design: #d84b73;
+  --room-content: #3c9a78;
+  --room-sales: #d4843a;
+  --room-ops: #5c9e8f;
+  --room-research: #c97ca5;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+.studio-sky {
+  background: radial-gradient(ellipse at 50% 0%, #242b38, #171b22 68%);
+}

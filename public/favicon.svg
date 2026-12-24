@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="The Office">
+  <rect width="32" height="32" rx="8" fill="#141820"/>
+  <rect x="6" y="19" width="20" height="3.2" rx="1.2" fill="#c89b66"/>
+  <rect x="8.5" y="22.2" width="2" height="4.8" rx="0.6" fill="#4b5563"/>
+  <rect x="21.5" y="22.2" width="2" height="4.8" rx="0.6" fill="#4b5563"/>
+  <circle cx="16" cy="13.2" r="5.6" fill="#e36a2f"/>
+  <circle cx="14.1" cy="12.6" r="0.9" fill="#141820"/>
+  <circle cx="17.9" cy="12.6" r="0.9" fill="#141820"/>
+</svg>

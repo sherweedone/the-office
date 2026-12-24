@@ -1,0 +1,17 @@
+{
+  "name": "The Office — La Oficina",
+  "short_name": "The Office",
+  "description": "Open-source 3D virtual office for AI agent teams with functional desks, live handoffs, and webhook sync.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141820",
+  "theme_color": "#141820",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
