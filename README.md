@@ -28,8 +28,35 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:8080** in your browser.  
-*(Optional)* Copy `.env.example` to `.env` to connect your own webhook or `XAI_API_KEY`.
+Open **`http://localhost:8080`** in your browser.  
+*Abre **`http://localhost:8080`** en tu navegador.*
+
+---
+
+## 🔗 Connect Your Grok Bot or Webhook (Step by Step) / Conectar tu Grok Bot o Webhook (Paso a paso)
+
+### Option A — Permanent setup via `.env` (Recommended / Recomendado)
+
+1. Copy the example environment file:
+   ```bash
+   cp .env.example .env
+   ```
+2. Open `.env` and paste your own webhook URL, webhook secret, and optional agent deep link:
+   ```env
+   OFFICE_WEBHOOK_URL=https://your-webhook-endpoint.example/webhook/your-id
+   OFFICE_WEBHOOK_SECRET=your_webhook_secret_key
+   VITE_GROKBOT_AGENT_URL=grokbot://app/v1/agent?id=your-agent-id
+   ```
+   - **Using Grok Bot:** Create a Webhook Routine on your main bot, then copy its **Webhook URL** into `OFFICE_WEBHOOK_URL` and its **Webhook Key** into `OFFICE_WEBHOOK_SECRET`.
+   - **Using n8n / Make / custom server:** Paste any HTTPS `POST` webhook URL into `OFFICE_WEBHOOK_URL`.
+   - *(Optional)* Add `XAI_API_KEY` if you want live Grok-generated briefs, and `OFFICE_SYNC_SECRET` to protect `POST /api/status-sync`.
+3. Restart the dev server (`Ctrl+C` then `npm run dev`) and reload `http://localhost:8080`.
+
+> **Tip (ES):** En Grok Bot, crea una rutina con disparador *Webhook* en tu agente principal, copia la **URL del webhook** en `OFFICE_WEBHOOK_URL` y tu **Webhook key** en `OFFICE_WEBHOOK_SECRET`. Reinicia `npm run dev` y recarga `http://localhost:8080`. El archivo `.env` está en `.gitignore` para que nunca subas tus llaves por accidente.
+
+### Option B — Quick setup inside the app / Configuración rápida desde la app
+
+Open the **Hablar con Dirección** panel inside the app, paste your Webhook URL and Webhook Key, and save. *(Note: using `.env` keeps your credentials saved across server restarts.)*
 
 ---
 
@@ -40,21 +67,24 @@ Open `src/config/office-teams.ts` and edit `OFFICE_ROOMS` and `OFFICE_AGENTS`:
 ```ts
 export const OFFICE_ROOMS = [
   { id: "hq", dept: "Dirección · HQ", shortLabel: "HQ", color: "#e36a2f", spot: { x: 50, y: 50 } },
-  // Add or rename your departments...
+  // Rename departments or colors while keeping the 8 RoomId keys
 ];
 
 export const OFFICE_AGENTS = [
   { id: "nova", name: "Nova", room: "hq", lead: true, role: "Chief of Staff", note: "Una prioridad clara." },
-  // Add your own AI agents...
+  // Replace with your own AI agents
 ];
 ```
+
+- Keep the 8 `RoomId` keys (`hq`, `growth`, `product`, `design`, `content`, `sales`, `ops`, `research`) and change `dept`, `shortLabel`, `color`, and `OFFICE_AGENTS` to match your real departments and agents.
+- If you fork this repo publicly, avoid pushing private agent/client names in `src/config/office-teams.ts`.
 
 ---
 
 ## 🔌 Webhook & Live Sync API
 
 ### 1. Outgoing orders from The Office (`POST /api/message-hq`)
-Configure `OFFICE_WEBHOOK_URL` (and optional `OFFICE_WEBHOOK_SECRET`) in `.env` or inside the **Hablar con Dirección** panel. Each message sends:
+Each message sent from the **Hablar con Dirección** panel or from clicking an agent in 3D sends:
 
 ```json
 {
@@ -94,8 +124,9 @@ Push live agent states and approval cards into the studio (optional header `x-of
 
 ## 🖥️ Install as a Desktop App / Instalar como App de Escritorio
 
-- **macOS (Safari):** Open the app → **File → Add to Dock…**
-- **Chrome / Edge / Arc:** Click the **Install** icon in the address bar.
+- **macOS (Safari):** Open `http://localhost:8080` (or your deployed URL) → **File → Add to Dock…** (*Archivo → Añadir al Dock…*)
+- **Chrome / Edge / Arc (macOS & Windows):** Click the **Install** icon on the right side of the address bar.
+- **24/7 URL without keeping Terminal open:** Deploy this repo to Vercel, Cloudflare, or any Node host, add your `.env` variables in the host's dashboard, and install that URL to your Dock.
 
 ---
 
