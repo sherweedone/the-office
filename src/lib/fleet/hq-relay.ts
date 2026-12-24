@@ -29,7 +29,7 @@ function office(): Seat {
 export function rememberSecret(value: string | undefined): string {
   const secret = value?.trim() ?? "";
   if (!secret) return "";
-  if (secret.length < 4 || secret.length > 500 || /s/.test(secret)) return "";
+  if (secret.length < 4 || secret.length > 500 || /\s/.test(secret)) return "";
   if (!process.env.OFFICE_WEBHOOK_SECRET?.trim()) office().secret = secret;
   return secret;
 }
@@ -102,7 +102,7 @@ export async function deliverHq(input: {
   | { ok: true; note: HqNote; agentId: string; room: string; targetType: HqTarget }
   | { ok: false; error: string }
 > {
-  const text = input.message.replace(/s+/g, " ").trim();
+  const text = input.message.replace(/\s+/g, " ").trim();
   if (!text) return { ok: false, error: "Escribe un mensaje antes de enviar." };
   if (text.length > 2000) return { ok: false, error: "El mensaje supera los 2000 caracteres." };
 
@@ -139,7 +139,7 @@ export async function deliverHq(input: {
       body: JSON.stringify(payload),
     });
     if (!response.ok) {
-      const detail = (await response.text()).replace(/s+/g, " ").slice(0, 140);
+      const detail = (await response.text()).replace(/\s+/g, " ").slice(0, 140);
       return { ok: false, error: `El webhook respondió ${response.status}${detail ? `: ${detail}` : ""}` };
     }
     const note: HqNote = {

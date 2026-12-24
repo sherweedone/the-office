@@ -11,7 +11,7 @@ export function isRoom(value: string): value is RoomId {
 
 export function officeWebhook(input: string | undefined): string | null {
   const raw = (input?.trim() || process.env.OFFICE_WEBHOOK_URL?.trim() || DEFAULT_OFFICE_WEBHOOK).slice(0, 300);
-  if (!raw || /s/.test(raw)) return null;
+  if (!raw || /\s/.test(raw)) return null;
   let url: URL;
   try {
     url = new URL(raw);
